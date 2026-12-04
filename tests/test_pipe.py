@@ -68,6 +68,18 @@ def test_low_mach_invariance():
     assert max(errs) / min(errs) < 1.25
 
 
+def test_no_inlet_checkerboard():
+    """The odd-even pressure mode near the inlet stays below 0.1% of ½ρū².
+
+    With constant (zero-gradient) extrapolation at the inlet/outlet it was about 5%.
+    """
+    mean_u = 0.01
+    out, mesh, _, _ = solve_pipe(16, mean_u)
+    p = out.q[:15, :, P] / (0.5 * mean_u ** 2)
+    odd_even = np.max(np.abs(p[1:-1] - 0.5 * (p[:-2] + p[2:])))
+    assert odd_even < 1e-3
+
+
 def test_adjoint_gradient_of_pressure_drop():
     """dΔp/dR at fixed volume flow: adjoint vs finite differences vs Hagen-Poiseuille (-4 Δp / R)."""
     nr = 12
@@ -94,3 +106,21 @@ def test_adjoint_gradient_of_pressure_drop():
           - float(objective(jnp.asarray(solve(radius - h).q), radius - h))) / (2 * h)
     assert float(dJ) == pytest.approx(fd, rel=1e-7)
     assert float(dJ) == pytest.approx(-4.0 * J / radius, rel=2e-3)
+
+
+def test_compressible_pipe_matches_1d_friction_flow_at_low_mach():
+    """Phase 2: at inlet M = 0.1 the bulk pressure follows the 1D friction-flow model
+    (parabolic-profile flux factors) to discretization level; the gap grows like M² at higher Mach."""
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).parents[1] / "examples" / "03_pipe_fanno.py"
+    spec = importlib.util.spec_from_file_location("fanno_example", path)
+    ex = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ex)
+    devs = {}
+    for M_in in (0.1, 0.3):
+        mesh, out, flow = ex.solve_pipe(M_in, 12)
+        _, _, M_b, _, _, dev = ex.compare(mesh, out, flow)
+        devs[M_in] = (dev["profile"], M_b[-1])
+    assert devs[0.1][0] < 5e-3
+    assert devs[0.3][0] / devs[0.3][1] ** 2 == pytest.approx(0.45, abs=0.1)

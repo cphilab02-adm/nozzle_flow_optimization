@@ -48,41 +48,86 @@ def limit_step(q, dq, p_offset, max_relative_change=0.3):
     return min(1.0, max_relative_change / max(ratio, 1e-300))
 
 
-def solve_steady(residual_of_q: Callable, q0, coloring: Coloring, spectral_radius_of_q: Callable,
-                 flow: FlowParams, cfl0=1e4, cfl_max=1e12, rtol=1e-11, atol=1e-15,
-                 max_iter=200, verbose=False):
-    """Drive R(q) = 0 from the initial guess q0 with PTC-Newton.
+def make_steady_solver(residual: Callable, spectral_radius: Callable, coloring: Coloring,
+                       flow: FlowParams, cfl0=1e4, cfl_max=1e12, rtol=1e-11, atol=1e-15, max_iter=200):
+    """Build solve(q0, *args, verbose=False) -> SteadyResult that drives R(q, *args) = 0 with PTC-Newton.
 
-    Arguments
-    ---------
-    residual_of_q        : q -> R(q) (mesh, BCs and parameters already bound in)
-    spectral_radius_of_q : q -> λ per cell (see residual.spectral_radius)
+    residual        : (q, *args) -> R
+    spectral_radius : (q, *args) -> λ per cell (see residual.spectral_radius)
+
+    The extra arguments (e.g. shape parameters α) are passed at run time and traced, so every
+    function is compiled once and reused for every new design in an optimization loop.
     """
-    res_fn = jax.jit(residual_of_q)
-    jac_fn = make_jacobian_fn(residual_of_q, coloring)
-    lam_fn = jax.jit(spectral_radius_of_q)
+    res_fn = jax.jit(residual)
+    jac_fn = make_jacobian_fn(residual, coloring)
+    lam_fn = jax.jit(spectral_radius)
     M_fn = jax.jit(lambda q: conservative_jacobian(q, flow))
+    # Convergence is measured against the largest starting residual this solver has seen
+    # (normally the first, cold-started solve). A warm start from a nearby solution then
+    # needs to reach the same absolute level, not 1e-11 of its already-small residual.
+    scale = {"ref": 0.0}
 
-    q = np.asarray(q0, dtype=np.float64)
-    history, cfl = [], cfl0
-    for it in range(max_iter):
-        R = np.asarray(res_fn(q))
-        norm = float(np.linalg.norm(R))
-        history.append(norm)
+    def tolerance(history):
+        return max(rtol * max(history[0], scale["ref"]), atol)
+
+    def solve(q0, *args, verbose=False, cfl_start=None):
+        """cfl_start overrides cfl0 (e.g. a large value when warm-starting from a nearby solution)."""
+        q = np.asarray(q0, dtype=np.float64)
+        history, cfl = [], (cfl0 if cfl_start is None else cfl_start)
+        for it in range(max_iter):
+            R = np.asarray(res_fn(q, *args))
+            norm = float(np.linalg.norm(R))
+            history.append(norm)
+            if verbose:
+                print(f"  iter {it:3d}  ||R|| = {norm:.3e}  CFL = {cfl:.2e}")
+            if norm <= tolerance(history):
+                break
+            if it > 0:
+                cfl = min(cfl_max, cfl * history[-2] / norm)
+
+            J = to_sparse(jac_fn(q, *args), coloring)
+            lam = np.asarray(lam_fn(q, *args)).reshape(-1)
+            M = np.asarray(M_fn(q)).reshape(-1, N_VAR, N_VAR)
+            A = J + block_diagonal(lam[:, None, None] / cfl * M)
+            dq = spla.splu(A).solve(-R.ravel()).reshape(q.shape)
+            q = q + limit_step(q, dq, flow.p_offset) * dq
+
+        converged = history[-1] <= tolerance(history)
+        scale["ref"] = max(scale["ref"], history[0])
+        lu = spla.splu(to_sparse(jac_fn(q, *args), coloring))
+        return SteadyResult(q, lu, history, converged)
+
+    return solve
+
+
+def solve_steady(residual_of_q: Callable, q0, coloring: Coloring, spectral_radius_of_q: Callable,
+                 flow: FlowParams, verbose=False, **options):
+    """One-off solve with everything already bound into residual_of_q(q) (recompiles every call).
+
+    For repeated solves (optimization), use `make_steady_solver` instead.
+    """
+    solve = make_steady_solver(lambda q: residual_of_q(q), lambda q: spectral_radius_of_q(q),
+                               coloring, flow, **options)
+    return solve(q0, verbose=verbose)
+
+
+def continuation(solve, q0, values, cfl_retries=(2e3, 2e2, 50.0), verbose=False):
+    """Solve a sequence of problems solve(q, value), warm-starting each from the previous solution.
+
+    Typical use: ramp the mass flow from a slow, easy flow up to the operating point. Warm
+    starts first try a large starting CFL (fast, nearly pure Newton) and fall back to smaller
+    ones if that fails. Returns a list of (value, SteadyResult).
+    """
+    results, q = [], q0
+    for k, value in enumerate(values):
+        for cfl_start in ((None,) if k == 0 else cfl_retries):
+            out = solve(q, value, cfl_start=cfl_start)
+            if out.converged:
+                break
+        if not out.converged:
+            raise RuntimeError(f"continuation failed at value {value}")
         if verbose:
-            print(f"  iter {it:3d}  ||R|| = {norm:.3e}  CFL = {cfl:.2e}")
-        if norm <= max(rtol * history[0], atol):
-            break
-        if it > 0:
-            cfl = min(cfl_max, cfl * history[-2] / norm)
-
-        J = to_sparse(jac_fn(q), coloring)
-        lam = np.asarray(lam_fn(q)).reshape(-1)
-        M = np.asarray(M_fn(q)).reshape(-1, N_VAR, N_VAR)
-        A = J + block_diagonal(lam[:, None, None] / cfl * M)
-        dq = spla.splu(A).solve(-R.ravel()).reshape(q.shape)
-        q = q + limit_step(q, dq, flow.p_offset) * dq
-
-    converged = history[-1] <= max(rtol * history[0], atol)
-    lu = spla.splu(to_sparse(jac_fn(q), coloring))
-    return SteadyResult(q, lu, history, converged)
+            print(f"  continuation value {value:.4g}: {len(out.history) - 1} Newton iterations")
+        results.append((value, out))
+        q = out.q
+    return results

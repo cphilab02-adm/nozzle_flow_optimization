@@ -30,19 +30,25 @@ The project is in its planning stage, and **[ROADMAP.md](ROADMAP.md) is the main
 
 ### Current status
 - **Phase 0 (done):** differentiable structured axisymmetric mesh, with exact volumes and face areas.
-- **Phase 1 (core done):** compressible residual (low-Mach Roe + MUSCL + viscous terms), an exact coloured Jacobian, PTC-Newton, and the discrete adjoint.
-  The pipe at M ≈ 0.008 reproduces Hagen–Poiseuille with 2nd-order convergence, and its error stays essentially the same as M drops from 0.04 to 0.002.
-  Newton converges in about 5 iterations. The adjoint dΔp/dR matches finite differences to 5×10⁻¹⁰ and theory (−4Δp/R) to 2×10⁻⁴.
-  Developing-flow entrance length is within 2.1% of the Durst et al. correlation. See [presentation/](presentation/README.md) for figures.
+- **Phase 1 (done):** compressible residual (low-Mach Roe + MUSCL + viscous terms), an exact coloured Jacobian, PTC-Newton, and the discrete adjoint.
+  Hagen–Poiseuille is reproduced at 2nd order, independent of Mach; the adjoint matches finite differences to 5×10⁻¹⁰.
+- **Phase 2 (done):** compressible pipe (M 0.3 → 0.43) vs 1D Fanno-type theory. The gap falls to discretization level as M → 0 and grows as ≈0.5 M² from compressibility effects the 1D theory omits.
+- **Phase 3 (done):** the paper's Case 10 nozzle (straight cone) at its operating pressures (102 → 68 kPa), mesh-converged to 0.06%.
+  The nozzle adjoint (d p_in / d θ) matches FD to 1.6×10⁻¹⁰. **Finding:** the paper's stated 1.2 slm exceeds the choked mass flow of the throat at 102 kPa; see the presentation.
+- **Next:** Phase 4, B-spline wall parameterization and the first adjoint-driven wall optimization.
+
+See [presentation/](presentation/README.md) for figures from every push.
 
 ## Quickstart
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
-.venv/bin/python -m pytest -q            # full test suite (~40 s on an M5)
+.venv/bin/python -m pytest -q            # full test suite (~1 min on an M5)
 .venv/bin/python examples/00_mesh.py     # Case 10 mesh       -> examples/output/case10_mesh.png
 .venv/bin/python examples/01_pipe.py     # pipe + adjoint demo -> examples/output/pipe.png
 .venv/bin/python examples/02_pipe_fields.py  # CFD field plots -> examples/output/pipe_fields_*.png
+.venv/bin/python examples/03_pipe_fanno.py   # compressible pipe vs Fanno -> examples/output/pipe_fanno*.png
+.venv/bin/python examples/04_nozzle_case10.py # Case 10 nozzle (~4 min) -> examples/output/nozzle_case10_*.png
 ```
 
 ## Repository contents

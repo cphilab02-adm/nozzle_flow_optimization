@@ -53,7 +53,7 @@ def face_gradient(phi_L, phi_R, grad_L, grad_R, x_L, x_R):
 
 def residual(q, mesh: Mesh, bc: BoundaryData, flow: FlowParams, scheme="kappa"):
     """Steady residual R(q), shape (N_z, N_r, 4). q holds primitive (p', u, v, T) per cell."""
-    Qi = pad_axial(q, bc)       # (N_z+4, N_r, 4)
+    Qi = pad_axial(q, bc, flow.p_offset)       # (N_z+4, N_r, 4)
     Qj = pad_radial(q)          # (N_z, N_r+4, 4)
 
     # --- convective fluxes (low-Mach Roe on MUSCL face states)
