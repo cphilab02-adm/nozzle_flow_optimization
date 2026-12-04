@@ -18,6 +18,19 @@ are in [ROADMAP.md](ROADMAP.md); read it before making changes.
 - Keep everything differentiable: smooth limiters (van Albada), smoothed entropy fix, no hard switches.
 - float64 everywhere. The target is the M-series Mac CPU, with NVIDIA GPU as an option.
 
+## Push checklist (do this for every push)
+The project lead wants every push documented the same way:
+1. **Tests:** `.venv/bin/python -m pytest -q` must pass. If anything fails or is skipped, say so in the presentation README.
+2. **Figures:** re-run the relevant `examples/` scripts. If new work shows a CFD result, add an example that plots the actual flow fields
+   (velocity, pressure, etc.), not just convergence numbers.
+3. **Presentation folder:** create `presentation/YYYY-MM-DD_<short-topic>/` containing
+   - `README.md` summarizing what was done in this push: what was built, results (with numbers vs theory/reference), tests,
+     open issues, next steps, and how to reproduce;
+   - `images/` with copies of the figures, embedded in the README (`examples/output/` is gitignored; `presentation/` images are committed).
+4. **Index:** add a row (newest first) to `presentation/README.md`.
+5. **Top-level docs:** update the status section of `README.md` (and `ROADMAP.md` if plans changed).
+6. **Commit and push** to `origin main`.
+
 ## Code style
 - The code must be easy for a graduate student to read and modify: pure functions, `NamedTuple` containers, one physical
   idea per function, and a docstring stating the equation each function implements.

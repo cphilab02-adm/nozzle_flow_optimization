@@ -28,12 +28,33 @@ The project is in its planning stage, and **[ROADMAP.md](ROADMAP.md) is the main
 - the phased plan: pipe flow → convergent nozzle at the paper's conditions → plug-flow wall optimization → particle-focusing Score optimization;
 - the validation test that gates each phase.
 
+### Current status
+- **Phase 0 (done):** differentiable structured axisymmetric mesh, with exact volumes and face areas.
+- **Phase 1 (core done):** compressible residual (low-Mach Roe + MUSCL + viscous terms), an exact coloured Jacobian, PTC-Newton, and the discrete adjoint.
+  The pipe at M ≈ 0.008 reproduces Hagen–Poiseuille with 2nd-order convergence, and its error stays essentially the same as M drops from 0.04 to 0.002.
+  Newton converges in about 5 iterations. The adjoint dΔp/dR matches finite differences to 5×10⁻¹⁰ and theory (−4Δp/R) to 2×10⁻⁴.
+  Developing-flow entrance length is within 2.1% of the Durst et al. correlation. See [presentation/](presentation/README.md) for figures.
+
+## Quickstart
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
+.venv/bin/python -m pytest -q            # full test suite (~40 s on an M5)
+.venv/bin/python examples/00_mesh.py     # Case 10 mesh       -> examples/output/case10_mesh.png
+.venv/bin/python examples/01_pipe.py     # pipe + adjoint demo -> examples/output/pipe.png
+.venv/bin/python examples/02_pipe_fields.py  # CFD field plots -> examples/output/pipe_fields_*.png
+```
+
 ## Repository contents
 
-| File | Purpose |
+| Path | Purpose |
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | Feasibility study, design decisions, phased plan |
 | [AGENTS.md](AGENTS.md) | Guidance for AI coding agents working in this repo |
+| [nozzle_opt/](nozzle_opt/) | Solver package: `geometry`, `mesh`, `gas`, `reconstruct`, `fluxes`, `boundary`, `residual`, `jacobian`, `solver`, `adjoint`, `objectives`, `cases` |
+| [tests/](tests/) | pytest suite: mesh identities, exact Jacobian, Poiseuille order of accuracy, Mach invariance, adjoint vs FD |
+| [examples/](examples/) | Runnable demos that write figures to `examples/output/` |
+| [presentation/](presentation/README.md) | One summary folder per push, with figures; start here for progress |
 | [hogan_optimization.pdf](hogan_optimization.pdf) | Reference paper (open access, CC BY 4.0) |
 
 ## Reference
