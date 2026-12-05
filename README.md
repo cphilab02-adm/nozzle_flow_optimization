@@ -126,6 +126,9 @@ trajectories through each run, the global search, and the checks against the pap
 python -m http.server -d page 8000    # then open http://localhost:8000
 ```
 
+[page/standalone.html](page/standalone.html) is the same page as a single file with the data embedded (16 MB).
+Download it and open it directly in a browser; no server is needed. It is the file to send to other people.
+
 ## Repository contents
 
 | Path | Purpose |
