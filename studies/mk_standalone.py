@@ -6,5 +6,5 @@ inj = "<script>\nconst __DATA = {" + parts + "};\nconst __fetch = window.fetch;\
 a = '<link rel="stylesheet" href="https://cdnjs'
 assert s.count(a) == 1
 s = s.replace(a, inj + a)
-open("nozzle_optimization_standalone.html", "w", encoding="utf-8", newline="\n").write(s)
-print(os.path.getsize("nozzle_optimization_standalone.html") / 1e6, "MB")
+open("page/standalone.html", "w", encoding="utf-8", newline="\n").write(s)
+print(os.path.getsize("page/standalone.html") / 1e6, "MB")
