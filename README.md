@@ -1,26 +1,43 @@
-# Nozzle optimization for particle focusing
+# Nozzle Flow Optimization
 
-Gradient-based and Bayesian optimization of the virtual-impactor nozzle of
+Adjoint-based shape optimization of axisymmetric aerosol nozzles, written in JAX.
+
+The flow solver comes from [drryjoh/nozzle_flow_optimization](https://github.com/drryjoh/nozzle_flow_optimization).
+This repository adds the particle-focusing optimization of the paper's nozzle, its results, and an interactive results page.
+
+## What this project is
+
+Virtual impactors use a converging nozzle to concentrate airborne particles. The shape of the nozzle's converging wall decides
+how well particles across a wide size range (≈100 nm–10 µm) are focused toward the axis. The reference study,
 Li et al., *Optimization of nozzle geometry for virtual impaction across more than one decade in particle size*,
-J. Aerosol Sci. 184 (2025) 106516 ([`hogan_optimization.pdf`](hogan_optimization.pdf)).
+J. Aerosol Sci. 184 (2025) 106516 ([`hogan_optimization.pdf`](hogan_optimization.pdf)), screened about 150 nozzle geometries
+by brute force with OpenFOAM.
 
-This repository builds on the differentiable JAX flow solver from
-[drryjoh/nozzle_flow_optimization](https://github.com/drryjoh/nozzle_flow_optimization).
-The solver's own README is kept unchanged as **[README_SOLVER.md](README_SOLVER.md)**; read it for the
-solver design, validation and quickstart. [ROADMAP.md](ROADMAP.md) and [presentation/](presentation/README.md)
-are also from the original repository.
+This project replaces brute-force screening with **gradient-based optimization of the wall shape**:
 
-## What was added
+- a compressible, axisymmetric, 2nd-order finite-volume flow solver written in JAX;
+- steady solutions from Newton's method, with exact Jacobians from automatic differentiation;
+- shape gradients from a **discrete adjoint**, so one gradient costs about one extra linear solve, however many shape parameters there are;
+- a differentiable particle tracker, so particle focusing itself can be the optimization objective.
 
-| Path | Purpose |
-|---|---|
-| [nozzle_opt/nozzle.py](nozzle_opt/nozzle.py) | Nozzle geometry and flow setup at the paper's conditions. Two wall parameterizations: the paper's circular arc through three points (`arc_wall`) and a free-form wall with eight shape values. |
-| [nozzle_opt/particles.py](nozzle_opt/particles.py) | Differentiable particle tracker and the Score: the paper's Eq. (1) with P = (2 r_f / d_in)² (`score_paper`), plus counting and smoothed variants. |
-| [nozzle_opt/optimize.py](nozzle_opt/optimize.py) | `Problem`: objective value and adjoint gradient for a design vector, with warm-started flow solves. |
-| [examples/03_inverse_design.py](examples/03_inverse_design.py) | Pipe test: recover a wall shape from its axis pressure. |
-| [studies/](studies/) | Scripts that produced the results below. |
-| [studies/results/](studies/results/) | Their outputs (JSON). |
-| [page/](page/) | Interactive results page. |
+It runs in float64 on Apple-silicon CPUs (M-series Macs), and optionally on NVIDIA GPUs. The code is written to be read and modified by graduate students.
+
+## Status and roadmap
+
+**[ROADMAP.md](ROADMAP.md) is the solver's main working document**. It covers:
+
+- what geometry information the paper provides;
+- the solver design and the reasons behind each choice;
+- the phased plan: pipe flow → convergent nozzle at the paper's conditions → plug-flow wall optimization → particle-focusing Score optimization;
+- the validation test that gates each phase.
+
+### Current status
+- **Phase 0 (done):** differentiable structured axisymmetric mesh, with exact volumes and face areas.
+- **Phase 1 (core done):** compressible residual (low-Mach Roe + MUSCL + viscous terms), an exact coloured Jacobian, PTC-Newton, and the discrete adjoint.
+  The pipe at M ≈ 0.008 reproduces Hagen–Poiseuille with 2nd-order convergence, and its error stays essentially the same as M drops from 0.04 to 0.002.
+  Newton converges in about 5 iterations. The adjoint dΔp/dR matches finite differences to 5×10⁻¹⁰ and theory (−4Δp/R) to 2×10⁻⁴.
+  Developing-flow entrance length is within 2.1% of the Durst et al. correlation. See [presentation/](presentation/README.md) for figures.
+- **Particle-focusing optimization (done, this repository):** nozzle setup at the paper's conditions, differentiable particle tracker, the paper's Score as objective, gradient and Bayesian optimization over the paper's design family. See [Optimization problem](#optimization-problem) and [Results](#results).
 
 ## Optimization problem
 
@@ -64,12 +81,22 @@ Scores on the fine mesh (240 × 40 cells).
 - At 1.2 standard L/min the solver gives about 124 kPa at the inlet; the paper's figures show about 102 kPa.
 - The solver's mass-flow check degrades for wall angles above about 60°, so the paper's 70° and 80° cases are not covered.
 
-## Reproducing
-
-Install as in [README_SOLVER.md](README_SOLVER.md), then add scikit-learn for the Bayesian optimization:
+## Quickstart
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[test]" scikit-learn
+python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
+.venv/bin/python -m pytest -q            # full test suite (~40 s on an M5)
+.venv/bin/python examples/00_mesh.py     # Case 10 mesh       -> examples/output/case10_mesh.png
+.venv/bin/python examples/01_pipe.py     # pipe + adjoint demo -> examples/output/pipe.png
+.venv/bin/python examples/02_pipe_fields.py  # CFD field plots -> examples/output/pipe_fields_*.png
+```
+
+## Reproducing the optimization
+
+Install as in the Quickstart, then add scikit-learn for the Bayesian optimization:
+
+```bash
+.venv/bin/pip install scikit-learn
 ```
 
 Every script takes a data directory as its first argument; it reads earlier outputs from it and writes its own there.
@@ -98,6 +125,25 @@ trajectories through each run, the global search, and the checks against the pap
 ```bash
 python -m http.server -d page 8000    # then open http://localhost:8000
 ```
+
+## Repository contents
+
+| Path | Purpose |
+|---|---|
+| [ROADMAP.md](ROADMAP.md) | Feasibility study, design decisions, phased plan |
+| [AGENTS.md](AGENTS.md) | Guidance for AI coding agents working in this repo |
+| [nozzle_opt/](nozzle_opt/) | Solver package: `geometry`, `mesh`, `gas`, `reconstruct`, `fluxes`, `boundary`, `residual`, `jacobian`, `solver`, `adjoint`, `objectives`, `cases` |
+| [tests/](tests/) | pytest suite: mesh identities, exact Jacobian, Poiseuille order of accuracy, Mach invariance, adjoint vs FD |
+| [examples/](examples/) | Runnable demos that write figures to `examples/output/` |
+| [presentation/](presentation/README.md) | One summary folder per push, with figures; start here for progress |
+| [hogan_optimization.pdf](hogan_optimization.pdf) | Reference paper (open access, CC BY 4.0) |
+| [nozzle_opt/nozzle.py](nozzle_opt/nozzle.py) | Nozzle geometry and flow setup at the paper's conditions. Two wall parameterizations: the paper's circular arc through three points (`arc_wall`) and a free-form wall with eight shape values. |
+| [nozzle_opt/particles.py](nozzle_opt/particles.py) | Differentiable particle tracker and the Score: the paper's Eq. (1) with P = (2 r_f / d_in)² (`score_paper`), plus counting and smoothed variants. |
+| [nozzle_opt/optimize.py](nozzle_opt/optimize.py) | `Problem`: objective value and adjoint gradient for a design vector, with warm-started flow solves. |
+| [examples/03_inverse_design.py](examples/03_inverse_design.py) | Pipe test: recover a wall shape from its axis pressure. |
+| [studies/](studies/) | Scripts that produced the results above. |
+| [studies/results/](studies/results/) | Their outputs (JSON). |
+| [page/](page/) | Interactive results page. |
 
 ## Reference
 
