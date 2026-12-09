@@ -70,7 +70,7 @@ Scores on the fine mesh (240 × 40 cells).
   about 0.03, so differences between them are not significant.
 - Single-parameter sweeps reproduce the paper's trends: the Score falls with inlet angle, and a straight
   wall beats strongly concave or convex ones.
-- A free-form wall outside the paper's family reaches 6.39 (run C), with a 45° wall-angle penalty.
+- A free-form wall outside the paper's family reaches 6.39 (`optimize_freeform.py`), with a 45° wall-angle penalty.
 
 ## Known differences from the paper
 
@@ -99,23 +99,38 @@ Install as in the Quickstart, then add scikit-learn for the Bayesian optimizatio
 .venv/bin/pip install scikit-learn
 ```
 
-Every script takes a data directory as its first argument; it reads earlier outputs from it and writes its own there.
-Run from the repository root with `studies` on the Python path:
+Every script in `studies/` takes a data directory as its first argument; it reads earlier outputs from it and writes
+its own there. The header of each script lists the files it reads and writes. Run from the repository root, in this order:
 
 ```bash
-export PYTHONPATH=studies
 OUT=studies/results
-python studies/sweep.py $OUT                 # one-parameter sweeps around Case 10
-python studies/run_D.py $OUT paper 20        # gradient only, θ ≥ 20°  (use: low 5 for θ ≥ 5°)
-python studies/run_BO.py $OUT 20 40          # Bayesian optimization then gradient, θ ≥ 20° (arguments: initial designs, BO steps)
-python studies/run_BO2.py $OUT 0 52 5 low    # continue the search with θ ≥ 5° (extra arguments: lower bound in degrees, tag)
-python studies/verify_D.py $OUT              # fine-mesh checks (also verify_BO.py, verify_low.py)
-python studies/run_C.py $OUT                 # free-form wall
+python studies/baseline_case10.py $OUT                       # Case 10 flow on both meshes (cold start)
+python studies/sweep_family.py $OUT                          # one-parameter sweeps around Case 10
+python studies/optimize_family_gradient.py $OUT theta20 20   # gradient only, θ ≥ 20°
+python studies/optimize_family_gradient.py $OUT theta5 5     # gradient only, θ ≥ 5°
+python studies/optimize_family_bo.py $OUT 16 40 20 theta20   # Bayesian optimization then gradient, θ ≥ 20° (16 initial designs, 40 BO steps)
+python studies/optimize_family_bo.py $OUT 12 40 5 theta5 theta20   # continue that search down to θ ≥ 5° (12 new initial designs below 20°)
+python studies/verify_family_gradient.py $OUT                # fine-mesh checks
+python studies/verify_family_bo.py $OUT
+python studies/verify_family_theta5.py $OUT
+python studies/optimize_freeform.py $OUT                     # free-form wall, with its own fine-mesh check
 ```
 
-The runs also write flow states as `.npy` files into the data directory. These are not committed (about 200 MB);
-`run_BO2.py`, the `verify_*.py` scripts and the `dump_*.py` scripts need them, so run the corresponding
-optimization first. The `dump_*.py` scripts export the page's JSON files.
+Results in [studies/results/](studies/results/):
+
+| File | Contents |
+|---|---|
+| `case10_baseline.json` | Case 10 on the working and fine meshes: counting Score, flow diagnostics |
+| `family_sweep.json` | One-parameter sweeps of cone angle, inlet length and wall curvature |
+| `family_gradient_theta20.json`, `family_gradient_theta5.json` | Gradient-only runs: one record per evaluation |
+| `family_bo_theta20_search.json`, `family_bo_theta5_search.json` | Every Bayesian-optimization evaluation (the θ ≥ 5° file includes the 60 earlier ones) |
+| `family_bo_theta20_polish.json`, `family_bo_theta5_polish.json` | Gradient polish from the three best BO designs |
+| `family_gradient_theta20_fine.json`, `family_bo_theta20_fine.json`, `family_theta5_fine.json` | Fine-mesh checks of the optima |
+| `freeform.json`, `freeform_fine.json` | Free-form wall run and its fine-mesh check |
+
+The runs also write flow states as `.npy` files into the data directory. These are not committed (about 190 MB).
+The θ ≥ 5° Bayesian optimization, the `verify_*.py` scripts and the `export_page_*.py` scripts need them, so run the
+corresponding optimization first.
 
 ## Results page
 
@@ -128,6 +143,16 @@ python -m http.server -d page 8000    # then open http://localhost:8000
 
 [page/standalone.html](page/standalone.html) is the same page as a single file with the data embedded (16 MB).
 Download it and open it directly in a browser; no server is needed. It is the file to send to other people.
+
+The page's data files are written by the `studies/export_page_*.py` scripts, and
+`python studies/build_standalone_page.py` rebuilds the single-file version:
+
+| Page data | Shown in | Written by |
+|---|---|---|
+| `family_gradient_theta20.json` | First tab, gradient-only run | `export_page_family_gradient.py` |
+| `family_bo_theta5.json`, `family_search.json` | First tab, best run and global search | `export_page_family_bo.py` |
+| `freeform.json`, `freeform_fields.json` | Free-form tab | `export_page_freeform.py`, `export_page_freeform_fields.py` |
+| `pipe.json` | Pipe test tab | `export_page_pipe.py` |
 
 ## Repository contents
 

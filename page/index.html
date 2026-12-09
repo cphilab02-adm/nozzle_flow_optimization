@@ -642,7 +642,7 @@ function play() {
   timer = setInterval(() => { if (cur >= E.length - 1) return stop(); select(cur + 1); }, 320);
 }
 
-fetch('data.json').then(r => r.json()).then(d => {
+fetch('pipe.json').then(r => r.json()).then(d => {
   [M, ...E] = d;
   ZC = M.z_nodes.slice(1).map((z, i) => 0.5 * (z + M.z_nodes[i]));
   UMAX = Math.ceil(Math.max(...M.u_true) / M.mean_u * 1.05 * 2) / 2;
@@ -659,7 +659,7 @@ fetch('data.json').then(r => r.json()).then(d => {
   const retheme = () => { drawStatic(); render(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
   new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-}).catch(e => { $('#err').textContent = 'Could not load the run data (data.json): ' + e.message; });
+}).catch(e => { $('#err').textContent = 'Could not load the run data (pipe.json): ' + e.message; });
 
 /* ================= nozzle section ================= */
 let NM, NE, NF = [], ncur = 0, ntimer = null, NX0 = 5, NRMAX = 2.4;
@@ -805,7 +805,7 @@ function nplay() {
   $('#nplay').textContent = 'Pause';
   ntimer = setInterval(() => { if (ncur >= NE.length - 1) return nstop(); nselect(ncur + 1); }, 120);
 }
-Promise.all([fetch('nozzle.json').then(r => r.json()), fetch('nozzle_fields.json').then(r => r.json()).catch(() => [])]).then(([d, fl]) => {
+Promise.all([fetch('freeform.json').then(r => r.json()), fetch('freeform_fields.json').then(r => r.json()).catch(() => [])]).then(([d, fl]) => {
   [NM, ...NE] = d; NF = fl;
   NX0 = Math.ceil(Math.max(...NE.map(e => e.L_in)));
   NRMAX = Math.ceil(Math.max(...NE.map(e => e.wall[0])) * 5 + 0.5) / 5;
@@ -823,7 +823,7 @@ Promise.all([fetch('nozzle.json').then(r => r.json()), fetch('nozzle_fields.json
   const retheme = () => { drawNStatic(); nrender(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
   new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-}).catch(e => { $('#nerr').textContent = 'Could not load the nozzle run data (nozzle.json): ' + e.message; });
+}).catch(e => { $('#nerr').textContent = 'Could not load the nozzle run data (freeform.json): ' + e.message; });
 
 /* ================= paper-family section ================= */
 let FM, FE, FC, FBEST = 0, FRUNS = [], FS = null, frun = 1, fcur = 0, ftimer = null, fzoom = false;
@@ -966,7 +966,7 @@ function setRun(i) {
   $('#fslider').max = FE.length; fselect(FBEST);
 }
 const opt = u => fetch(u).then(r => r.json()).catch(() => null);
-Promise.all([fetch('family.json').then(r => r.json()), opt('family2.json'), opt('search.json')]).then(([d, d2, sr]) => {
+Promise.all([fetch('family_gradient_theta20.json').then(r => r.json()), opt('family_bo_theta5.json'), opt('family_search.json')]).then(([d, d2, sr]) => {
   let E0; [FM, ...E0] = d; FRUNS = [{ E: E0, i_best: FM.i_best }]; FC = E0[0]; FE = E0;
   if (d2) { const [m2, ...E1] = d2; FRUNS.push({ E: E1, i_best: m2.i_best }); } else { $('#frun1').hidden = true; }
   if (sr) { const [h, ...pts] = sr; FS = { runs: h.runs, pts }; }
@@ -986,7 +986,7 @@ Promise.all([fetch('family.json').then(r => r.json()), opt('family2.json'), opt(
   const retheme = () => { drawFStatic(); frender(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
   new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-}).catch(e => { $('#ferr').textContent = 'Could not load the run data (family.json): ' + e.message; });
+}).catch(e => { $('#ferr').textContent = 'Could not load the run data (family_gradient_theta20.json): ' + e.message; });
 
 /* ---------- tabs (hash-routed: #nozzle, #pipe) ---------- */
 const TABS = ['family', 'nozzle', 'pipe'];

@@ -1,5 +1,11 @@
-"""Problem C: Score maximization with a limit on the local wall angle (<= 45 deg), from Case 10.
-Then verification of the optimum on the fine mesh, reached by stepping the design from Case 10."""
+"""Free-form wall (eight shape values + L_in + θ): maximize the smoothed counting Score from Case 10, with a penalty
+that keeps the local wall angle at or below 45 degrees. Two stages of smoothing width (eps 0.1, then 0.03).
+Then verification of the optimum on the fine mesh, reached by stepping the design from Case 10.
+
+Usage: python studies/optimize_freeform.py DATA_DIR
+Reads  case10_state.npy, case10_state_fine.npy
+Writes freeform.json (per stage, one record per evaluation), freeform_fine.json,
+       freeform_eps{0.1,0.03}_state.npy, freeform_eps{0.1,0.03}_design.npy, freeform_state_fine.npy"""
 import json, sys, time
 import numpy as np, jax, jax.numpy as jnp
 from scipy.optimize import minimize
@@ -19,11 +25,11 @@ def extra(q, x):
     s, P = hard(q, x)
     return dict(score_hard=float(s), P=np.asarray(P).tolist(), max_angle=float(np.degrees(wall_angles(x).max())), penalty=float(penalty(x)))
 obj = lambda eps: (lambda q, x: -score_smooth(q, x, setup, d, NS, eps)[0] + penalty(x))
-y = np.concatenate([np.zeros(N_SHAPE), [1.0, 1.0]]); q = np.load(out_dir + "/q_case10.npy")
+y = np.concatenate([np.zeros(N_SHAPE), [1.0, 1.0]]); q = np.load(out_dir + "/case10_state.npy")
 MOVE = np.concatenate([0.4 * np.ones(N_SHAPE), [0.25, 0.12]])
 C = []
 def save():
-    json.dump(C, open(out_dir + "/C_results.json", "w"))
+    json.dump(C, open(out_dir + "/freeform.json", "w"))
 for eps, rounds in ((0.1, 14), (0.03, 8)):
     pb = Problem(obj(eps), S); pb.q = q; pb.cold_fallback = False
     stage = dict(eps=eps, log=pb.log); C.append(stage)
@@ -34,7 +40,7 @@ for eps, rounds in ((0.1, 14), (0.03, 8)):
             r = pb.log[-1]; r["round"] = rnd
             if J < best["J"]:
                 best.update(J=J, y=np.array(yy), q=pb.q.copy())
-            print(f"C eps={eps} round {rnd} eval {len(pb.log)} J={-J:.4f} hard={r['score_hard']:.4f} L_in={yy[-2]*5:.2f}mm theta={yy[-1]*20:.2f}deg maxang={r['max_angle']:.1f} mdot_err={r['mdot_error']:.3f} {r['seconds']:.0f}s", flush=True)
+            print(f"eps={eps} round {rnd} eval {len(pb.log)} J={-J:.4f} hard={r['score_hard']:.4f} L_in={yy[-2]*5:.2f}mm theta={yy[-1]*20:.2f}deg maxang={r['max_angle']:.1f} mdot_err={r['mdot_error']:.3f} {r['seconds']:.0f}s", flush=True)
             save()
         else:
             pb.q = best["q"].copy()
@@ -51,13 +57,13 @@ for eps, rounds in ((0.1, 14), (0.03, 8)):
             break
     q = best["q"]
     stage.update(y=y.tolist(), J=float(-best["J"]))
-    np.save(out_dir + f"/qC_eps{eps}.npy", q); np.save(out_dir + f"/yC_eps{eps}.npy", y); save()
-    print("C stage done", eps, np.round(y, 4), flush=True)
+    np.save(out_dir + f"/freeform_eps{eps}_state.npy", q); np.save(out_dir + f"/freeform_eps{eps}_design.npy", y); save()
+    print("stage done", eps, np.round(y, 4), flush=True)
 print("OPT DONE", flush=True)
 
 # ---- fine-mesh verification by stepping the design from Case 10 --------------------------------
 fine = NozzleSetup(n_conv=144, n_throat=96, nr=40); SF = Solver(fine)
-y0 = np.concatenate([np.zeros(N_SHAPE), [1.0, 1.0]]); qf = np.load(out_dir + "/q_case10_fine.npy")
+y0 = np.concatenate([np.zeros(N_SHAPE), [1.0, 1.0]]); qf = np.load(out_dir + "/case10_state_fine.npy")
 t, dt = 0.0, 0.2
 while t < 1.0 - 1e-12:
     tn = min(1.0, t + dt); ok = False
@@ -71,7 +77,7 @@ while t < 1.0 - 1e-12:
         if dt < 0.01: break
 V = dict(reached=t, y=y.tolist())
 if t >= 1.0 - 1e-12:
-    np.save(out_dir + "/qC_fine.npy", qf); x = to_x(y)
+    np.save(out_dir + "/freeform_state_fine.npy", qf); x = to_x(y)
     for tag, qq, st in (("work", q, setup), ("fine", qf, fine)):
         for n in (64, 256):
             s, P = score_hard(jnp.asarray(qq), x, st, d, n_seeds=n)
@@ -79,5 +85,5 @@ if t >= 1.0 - 1e-12:
         V[tag + "_diag"] = diagnostics(qq, x, st)
         print(tag, V[f"{tag}_score_64"], V[f"{tag}_score_256"], V[tag + "_diag"], flush=True)
         print("  P256", np.round(V[f"{tag}_P_256"], 3).tolist(), flush=True)
-json.dump(V, open(out_dir + "/C_verify.json", "w"))
+json.dump(V, open(out_dir + "/freeform_fine.json", "w"))
 print("ALL DONE", flush=True)

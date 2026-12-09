@@ -1,3 +1,4 @@
+"""Particle trajectories as polylines for the results page (used by the export_page_family_*.py scripts)."""
 import numpy as np, jax, jax.numpy as jnp
 from nozzle_opt.nozzle import R_N, wall_radius, axial_nodes
 from nozzle_opt.particles import trajectories

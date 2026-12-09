@@ -1,14 +1,18 @@
-"""Re-run the inverse-design optimization and dump every evaluation to JSON for the viewer."""
+"""Re-run the pipe inverse-design test (examples/03_inverse_design.py) and export every evaluation for the results page.
+
+Usage: python studies/export_page_pipe.py
+Writes page/pipe.json"""
 import importlib.util
 import json
-import sys
+import os
 import time
 
 import jax.numpy as jnp
 import numpy as np
 from scipy.optimize import minimize
 
-spec = importlib.util.spec_from_file_location("inv", sys.argv[1])
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+spec = importlib.util.spec_from_file_location("inv", os.path.join(ROOT, "examples", "03_inverse_design.py"))
 inv = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inv)
 from nozzle_opt.adjoint import adjoint_gradient
@@ -76,6 +80,6 @@ data = dict(
     alpha_true=sig(alpha_true, 9), p_target=sig(p_target), u_true=sig(true.q[..., U], 4),
     grad_adjoint=sig(g0, 10), grad_fd=sig(fd, 10),
     nit=int(res.nit), nfev=int(res.nfev), wall_time=wall, message=str(res.message), evals=evals)
-with open(sys.argv[2], "w") as fh:
+with open(os.path.join(ROOT, "page", "pipe.json"), "w") as fh:
     json.dump(data, fh, separators=(",", ":"))
 print("done", res.nit, res.nfev, wall)

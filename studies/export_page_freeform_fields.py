@@ -1,13 +1,18 @@
-"""Re-solve the flow at every logged design of run C and store the Mach field (uint8, base64) per evaluation."""
+"""Re-solve the flow at every logged design of the free-form run and store the Mach field (uint8, base64) per evaluation.
+
+Usage: python studies/export_page_freeform_fields.py DATA_DIR      (about 45 minutes)
+Reads  freeform.json, case10_state.npy
+Writes page/freeform_fields.json"""
 import sys, json, base64, time, numpy as np, jax, jax.numpy as jnp
+import os; PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "page")
 jax.config.update("jax_enable_x64", True)
 from nozzle_opt.nozzle import *
 from nozzle_opt.optimize import to_x
 from nozzle_opt.gas import P, T, U, V
 S = sys.argv[1]
 st = NozzleSetup(); sol = Solver(st); mm = R_N * 1e3
-C = json.load(open(S + "/C_results.json"))
-out = []; q = np.load(S + "/q_case10.npy"); qbest = q.copy(); t0 = time.time()
+C = json.load(open(S + "/freeform.json"))
+out = []; q = np.load(S + "/case10_state.npy"); qbest = q.copy(); t0 = time.time()
 def attempt(x, q0):
     for cfl0 in (1e6, 1e3, 50.0):
         qq, lu, hist, ok = sol.solve(x, q0, 1.0, cfl0=cfl0, max_iter=60)
@@ -33,5 +38,5 @@ for stg in C:
                         zn=np.round(z * mm, 4).tolist(), rw=np.round(R * mm, 4).tolist()))
         if chk > 2e-3: print("MISMATCH eval", len(out), chk, flush=True)
         if len(out) % 20 == 0: print(len(out), round(time.time() - t0), flush=True)
-json.dump(out, open(S + "/fields.json", "w"), separators=(",", ":"))
+json.dump(out, open(PAGE + "/freeform_fields.json", "w"), separators=(",", ":"))
 print("DONE", len(out), sum(o is None for o in out), flush=True)

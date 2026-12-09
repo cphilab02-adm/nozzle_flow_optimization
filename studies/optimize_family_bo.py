@@ -1,5 +1,17 @@
 """Bayesian optimization of the paper's Score over the arc family y = [β, L_in/5mm, θ/20°], then gradient polish
-(L-BFGS-B with adjoint gradients) from the best BO designs."""
+(L-BFGS-B with adjoint gradients) from the best three mutually distant BO designs.
+
+Usage: python studies/optimize_family_bo.py DATA_DIR N_INIT N_BO THETA_MIN_DEG TAG [PREV_TAG]
+  first search, θ ≥ 20°:          ... DATA_DIR 16 40 20 theta20
+  continue it down to θ ≥ 5°:     ... DATA_DIR 12 40 5 theta5 theta20
+With PREV_TAG the search starts from the earlier search's evaluations and adds its N_INIT space-filling designs
+only below 20°; without it, it starts from Case 10 and the cones of sweep_family.py.
+
+Reads  case10_state.npy, family_sweep_cone_theta{30,40,50}_state.npy     (or, with PREV_TAG,
+       family_bo_PREV_search.json, family_bo_PREV_archive_designs.npy, family_bo_PREV_archive_states.npy)
+Writes family_bo_TAG_search.json (every BO evaluation), family_bo_TAG_polish.json (gradient polish, one entry per start),
+       family_bo_TAG_polish{0,1,2}_states.npy, family_bo_TAG_polish{0,1,2}_best_state.npy,
+       family_bo_TAG_archive_designs.npy, family_bo_TAG_archive_states.npy"""
 import json, sys, time, warnings
 import numpy as np, jax, jax.numpy as jnp
 from scipy.optimize import minimize
@@ -11,6 +23,7 @@ from nozzle_opt.particles import *
 from nozzle_opt.optimize import Problem, L_REF, THETA_REF
 warnings.filterwarnings("ignore")
 S = sys.argv[1]; N_INIT, N_BO = int(sys.argv[2]), int(sys.argv[3]); TH_LO = float(sys.argv[4]); TAG = sys.argv[5]
+PREV = sys.argv[6] if len(sys.argv) > 6 else None
 setup = NozzleSetup(); sol = Solver(setup); d = log_spaced_diameters(20)
 scale = np.array([1.0, L_REF, THETA_REF])
 LO = np.array([-1.0, 1e-3 / R_N / L_REF, np.deg2rad(TH_LO) / THETA_REF]); HI = np.array([1.0, 20e-3 / R_N / L_REF, np.deg2rad(58.0) / THETA_REF])
@@ -44,15 +57,26 @@ def evaluate(y, tag):
     print(f"{tag} Score={rec['score']:.3f} beta={y[0]:.3f} kappa={rec['kappa']:.3f} L_in={y[1]*5:.2f}mm theta={y[2]*20:.1f} mdot_err={rec['mdot_error']:.3f} M_exit={rec['mach_exit_axis']:.3f} {rec['seconds']:.0f}s", flush=True)
     return rec, q
 log = []
-def save(): json.dump(log, open(S + f"/BO{TAG}_results.json", "w"))
-# ---- earlier evaluations (theta >= 20 deg): reuse their flows for warm starts and their Scores for the GP ----
-prev = [r for r in json.load(open(S + "/BO_results.json")) if r["ok"]]; AY = np.load(S + "/BO_arch_y.npy"); AQ = np.load(S + "/BO_arch_q.npy")
-for r in prev:
-    k = int(np.argmin(np.abs(AY - np.array(r["y"])).max(axis=1))); assert np.abs(AY[k] - np.array(r["y"])).max() < 1e-9
-    arch_y.append(AY[k]); arch_q.append(AQ[k]); log.append(dict(r, tag="prev"))
-print("reused", len(log), "earlier designs", flush=True)
+def save(): json.dump(log, open(S + f"/family_bo_{TAG}_search.json", "w"))
+if PREV:
+    # ---- earlier search: reuse its flows for warm starts and its Scores for the GP ----
+    prev = [r for r in json.load(open(S + f"/family_bo_{PREV}_search.json")) if r["ok"]]
+    AY = np.load(S + f"/family_bo_{PREV}_archive_designs.npy"); AQ = np.load(S + f"/family_bo_{PREV}_archive_states.npy")
+    for r in prev:
+        k = int(np.argmin(np.abs(AY - np.array(r["y"])).max(axis=1))); assert np.abs(AY[k] - np.array(r["y"])).max() < 1e-9
+        arch_y.append(AY[k]); arch_q.append(AQ[k]); log.append(dict(r, tag="prev"))
+    print("reused", len(log), "earlier designs", flush=True)
+    # new space-filling designs only in the newly opened region θ < 20°
+    pts = LO + qmc.Sobol(3, seed=2).random(N_INIT) * (np.array([HI[0], HI[1], 1.0]) - LO)
+else:
+    # ---- known designs: Case 10, cone angle family, previous gradient optimum ----
+    for yk, f in [([0, 1, 1], "case10_state.npy"), ([0, 1, 1.5], "family_sweep_cone_theta30_state.npy"), ([0, 1, 2.0], "family_sweep_cone_theta40_state.npy"), ([0, 1, 2.5], "family_sweep_cone_theta50_state.npy")]:
+        arch_y.append(np.array(yk, float)); arch_q.append(np.load(S + "/" + f))
+        x = jnp.asarray(arch_y[-1] * scale); sp, Pp = paper(jnp.asarray(arch_q[-1]), x); sh, _ = hard(jnp.asarray(arch_q[-1]), x)
+        log.append(dict(tag="known", y=arch_y[-1].tolist(), ok=True, score=float(sp), score_count=float(sh), P=np.asarray(Pp).tolist(), kappa=float(mid_diameter_ratio(x)), seconds=0.0, **diagnostics(arch_q[-1], x, setup)))
+        print("known", np.round(arch_y[-1], 3), round(float(sp), 3), flush=True)
+    pts = LO + qmc.Sobol(3, seed=1).random(N_INIT) * (HI - LO)
 # ---- initial space-filling designs (sorted so each is reached from a near neighbour) ----
-pts = LO + qmc.Sobol(3, seed=2).random(N_INIT) * (np.array([HI[0], HI[1], 1.0]) - LO)
 todo = list(pts)
 while todo:
     k = int(np.argmin([min(np.linalg.norm(unit(p) - unit(a)) for a in arch_y) for p in todo])); p = todo.pop(k)
@@ -100,6 +124,6 @@ for si, s0 in enumerate(starts):
         stall = stall + 1 if J0 - bst["J"] < 2e-3 else 0
         if stall >= 2: break
     G.append(dict(start=s0["y"], start_score=s0["score"], y=y.tolist(), score=float(-bst["J"]), log=pb.log))
-    json.dump(G, open(S + f"/BO{TAG}_grad.json", "w")); np.save(S + f"/BO{TAG}_grad{si}_q.npy", np.array(Q)); np.save(S + f"/BO{TAG}_grad{si}_qbest.npy", bst["q"])
-np.save(S + f"/BO{TAG}_arch_y.npy", np.array(arch_y)); np.save(S + f"/BO{TAG}_arch_q.npy", np.array(arch_q))
+    json.dump(G, open(S + f"/family_bo_{TAG}_polish.json", "w")); np.save(S + f"/family_bo_{TAG}_polish{si}_states.npy", np.array(Q)); np.save(S + f"/family_bo_{TAG}_polish{si}_best_state.npy", bst["q"])
+np.save(S + f"/family_bo_{TAG}_archive_designs.npy", np.array(arch_y)); np.save(S + f"/family_bo_{TAG}_archive_states.npy", np.array(arch_q))
 print("ALL DONE", [(round(g["start_score"], 3), round(g["score"], 3), np.round(g["y"], 3).tolist()) for g in G], flush=True)

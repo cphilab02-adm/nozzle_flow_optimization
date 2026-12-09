@@ -1,15 +1,21 @@
+"""Export the gradient-only run (θ ≥ 20°) for the results page: wall, Mach field and particle trajectories at every
+distinct design, plus the sweep and the fine-mesh check.
+
+Usage: python studies/export_page_family_gradient.py DATA_DIR
+Reads  family_gradient_theta20.json, family_gradient_theta20_states.npy, family_gradient_theta20_fine.json, family_sweep.json
+Writes page/family_gradient_theta20.json"""
 import sys, json, base64, numpy as np, jax, jax.numpy as jnp
 jax.config.update("jax_enable_x64", True)
-sys.path.insert(0, sys.argv[1])
+import os; PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "page")
 from nozzle_opt.nozzle import *
 from nozzle_opt.gas import P, T, U, V
 from nozzle_opt.mesh import wall_clustering
 from nozzle_opt.particles import log_spaced_diameters
-from trajlib import traj_record
+from page_trajectories import traj_record
 S = sys.argv[1]; st = NozzleSetup(); mm = R_N * 1e3
 sc = np.array([1.0, 5e-3 / R_N, np.pi / 9])
-L = json.load(open(S + "/D_paper.json")); Q = np.load(S + "/D_paper_q.npy"); assert len(L) == len(Q)
-Vf = json.load(open(S + "/D_verify.json")); sw = json.load(open(S + "/sweep.json"))
+L = json.load(open(S + "/family_gradient_theta20.json")); Q = np.load(S + "/family_gradient_theta20_states.npy"); assert len(L) == len(Q)
+Vf = json.load(open(S + "/family_gradient_theta20_fine.json")); sw = json.load(open(S + "/family_sweep.json"))
 recs = []; prev = None; best = np.inf
 for r, q in zip(L, Q):
     y = np.array(r["y"])
@@ -33,6 +39,6 @@ meta = dict(nz=st.nz, nr=st.nr, L_n=2.0, r_throat=mm, r_focus=mm * 0.1 ** 0.5, n
             sweep=[dict(tag=s["tag"], beta=s["beta"], L_in=round(s["L_in_mm"], 3), theta=round(s["theta_deg"], 2), kappa=round(s["kappa"], 4), score=round(s["score_paper"], 4),
                         score_count=round(s["score_count"], 4), mdot_err=round(s["mdot_error"], 4)) for s in sw],
             verify={k: {kk: vv for kk, vv in v.items() if not kk.startswith("P")} | dict(P=np.round(v["P"], 4).tolist()) for k, v in Vf.items()})
-with open(S + "/page/family.json", "w") as f:
+with open(PAGE + "/family_gradient_theta20.json", "w") as f:
     f.write("[\n" + ",\n".join(json.dumps(r, separators=(",", ":")) for r in [meta] + recs) + "\n]\n")
 print("records", len(recs), "of", len(L), "best index", ib, recs[ib]["score"], "Lmax", max(r["L_in"] for r in recs), "rmax", max(r["rw"][0] for r in recs), "score min", min(r["score"] for r in recs))
