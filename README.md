@@ -93,27 +93,35 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
 
 ## Reproducing the optimization
 
-Install as in the Quickstart, then add scikit-learn for the Bayesian optimization:
+The two optimizations of the paper's nozzle are single, commented example files:
+
+| File | What it does |
+|---|---|
+| [examples/04_nozzle_gradient.py](examples/04_nozzle_gradient.py) | Gradient-based optimization (L-BFGS-B with adjoint gradients) of the Score over (L_in, θ, curvature), starting from Case 10 |
+| [examples/05_nozzle_bo_gradient.py](examples/05_nozzle_bo_gradient.py) | Bayesian optimization over the whole design box, then gradient polishing from the three best designs |
+
+Install as in the Quickstart, then add scikit-learn for the Bayesian optimization, and run from the repository root:
 
 ```bash
 .venv/bin/pip install scikit-learn
+python examples/04_nozzle_gradient.py                    # gradient only, θ ≥ 20° (about 20 minutes)
+python examples/04_nozzle_gradient.py --theta-min 5      # gradient only, θ ≥ 5°
+python examples/05_nozzle_bo_gradient.py                 # BO then gradient, θ ≥ 20° (about 1 hour)
+python examples/05_nozzle_bo_gradient.py --theta-min 5 --n-init 12 --resume-from theta20   # widen that search to θ ≥ 5°
 ```
 
-Every script in `studies/` takes a data directory as its first argument; it reads earlier outputs from it and writes
-its own there. The header of each script lists the files it reads and writes. Run from the repository root, in this order:
+Each writes its results to `studies/results/` and a figure to `examples/output/`. The first run solves the Case 10
+flow from a cold start and caches it.
+
+The supporting scripts in `studies/` take the data directory as their argument; the header of each lists the files
+it reads and writes:
 
 ```bash
 OUT=studies/results
-python studies/baseline_case10.py $OUT                       # Case 10 flow on both meshes (cold start)
-python studies/sweep_family.py $OUT                          # one-parameter sweeps around Case 10
-python studies/optimize_family_gradient.py $OUT theta20 20   # gradient only, θ ≥ 20°
-python studies/optimize_family_gradient.py $OUT theta5 5     # gradient only, θ ≥ 5°
-python studies/optimize_family_bo.py $OUT 16 40 20 theta20   # Bayesian optimization then gradient, θ ≥ 20° (16 initial designs, 40 BO steps)
-python studies/optimize_family_bo.py $OUT 12 40 5 theta5 theta20   # continue that search down to θ ≥ 5° (12 new initial designs below 20°)
-python studies/verify_family_gradient.py $OUT                # fine-mesh checks
-python studies/verify_family_bo.py $OUT
-python studies/verify_family_theta5.py $OUT
-python studies/optimize_freeform.py $OUT                     # free-form wall, with its own fine-mesh check
+python studies/baseline_case10.py $OUT       # Case 10 flow on both meshes, with its Score
+python studies/sweep_family.py $OUT          # one-parameter sweeps around Case 10
+python studies/verify_fine_mesh.py $OUT      # fine-mesh check of the optima from the two examples
+python studies/optimize_freeform.py $OUT     # free-form wall, with its own fine-mesh check
 ```
 
 Results in [studies/results/](studies/results/):
@@ -129,7 +137,7 @@ Results in [studies/results/](studies/results/):
 | `freeform.json`, `freeform_fine.json` | Free-form wall run and its fine-mesh check |
 
 The runs also write flow states as `.npy` files into the data directory. These are not committed (about 190 MB).
-The θ ≥ 5° Bayesian optimization, the `verify_*.py` scripts and the `export_page_*.py` scripts need them, so run the
+The θ ≥ 5° Bayesian optimization, `verify_fine_mesh.py` and the `export_page_*.py` scripts need them, so run the
 corresponding optimization first.
 
 ## Results page
@@ -149,8 +157,7 @@ The page's data files are written by the `studies/export_page_*.py` scripts, and
 
 | Page data | Shown in | Written by |
 |---|---|---|
-| `family_gradient_theta20.json` | First tab, gradient-only run | `export_page_family_gradient.py` |
-| `family_bo_theta5.json`, `family_search.json` | First tab, best run and global search | `export_page_family_bo.py` |
+| `family_gradient_theta20.json`, `family_bo_theta5.json`, `family_search.json` | First tab: gradient-only run, best run, global search | `export_page_family.py` |
 | `freeform.json`, `freeform_fields.json` | Free-form tab | `export_page_freeform.py`, `export_page_freeform_fields.py` |
 | `pipe.json` | Pipe test tab | `export_page_pipe.py` |
 
@@ -167,9 +174,11 @@ The page's data files are written by the `studies/export_page_*.py` scripts, and
 | [hogan_optimization.pdf](hogan_optimization.pdf) | Reference paper (open access, CC BY 4.0) |
 | [nozzle_opt/nozzle.py](nozzle_opt/nozzle.py) | Nozzle geometry and flow setup at the paper's conditions. Two wall parameterizations: the paper's circular arc through three points (`arc_wall`) and a free-form wall with eight shape values. |
 | [nozzle_opt/particles.py](nozzle_opt/particles.py) | Differentiable particle tracker and the Score: the paper's Eq. (1) with P = (2 r_f / d_in)² (`score_paper`), plus counting and smoothed variants. |
-| [nozzle_opt/optimize.py](nozzle_opt/optimize.py) | `Problem`: objective value and adjoint gradient for a design vector, with warm-started flow solves. |
+| [nozzle_opt/optimize.py](nozzle_opt/optimize.py) | `Problem`: objective value and adjoint gradient for a design vector, with warm-started flow solves. `minimize_with_move_limits`: the L-BFGS-B loop both nozzle examples use. |
 | [examples/03_inverse_design.py](examples/03_inverse_design.py) | Pipe test: recover a wall shape from its axis pressure. |
-| [studies/](studies/) | Scripts that produced the results above. |
+| [examples/04_nozzle_gradient.py](examples/04_nozzle_gradient.py) | The paper's nozzle: gradient-based optimization of the Score from Case 10. |
+| [examples/05_nozzle_bo_gradient.py](examples/05_nozzle_bo_gradient.py) | The paper's nozzle: Bayesian optimization, then gradient polishing. |
+| [studies/](studies/) | Supporting scripts: baseline, sweeps, fine-mesh checks, free-form run, page exports. |
 | [studies/results/](studies/results/) | Their outputs (JSON). |
 | [page/](page/) | Interactive results page. |
 
