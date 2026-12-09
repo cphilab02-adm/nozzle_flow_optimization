@@ -1,5 +1,5 @@
-"""Fine-mesh (240 x 40) check of the optima found on the working mesh (160 x 28) by examples/04_nozzle_gradient.py and
-examples/05_nozzle_bo_gradient.py.
+"""Fine-mesh (240 x 40) check of the optima found on the working mesh (160 x 28) by examples/06_nozzle_gradient.py and
+examples/07_nozzle_bo_gradient.py.
 
 Each optimum is reached on the fine mesh by walking the fine-mesh flow there in steps, starting from Case 10, and its
 Score is recomputed (the paper's Score, and the counting Score with 256 particles per size).

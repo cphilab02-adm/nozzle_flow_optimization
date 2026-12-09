@@ -13,7 +13,7 @@ the inlet radius is fixed at 1 and the wall is piecewise linear between stations
 
 Non-dimensional set-up as in 01_pipe.py: length 6, inlet radius 1, Re_D = 50, mean inlet velocity 0.01.
 
-Run:  python examples/03_inverse_design.py   ->  examples/output/inverse_design.png
+Run:  python examples/05_pipe_inverse_design.py   ->  examples/output/inverse_design.png
 """
 
 import time

@@ -66,14 +66,18 @@ def build_coloring(nz, nr, n_var=4):
                     np.concatenate(rows), np.concatenate(cols), size)
 
 
-def make_jacobian_fn(residual_of_q, coloring: Coloring):
-    """Return a compiled function q -> nonzero values of dR/dq (ordered like coloring.rows/cols)."""
+def make_jacobian_fn(residual, coloring: Coloring):
+    """Return a compiled function (q, *args) -> nonzero values of dR/dq (ordered like coloring.rows/cols).
+
+    `residual(q, *args)`: extra arguments (e.g. shape parameters) are traced, not baked in,
+    so changing them does not trigger recompilation.
+    """
     gather = jnp.asarray(coloring.gather)
 
     @jax.jit
-    def values(q):
+    def values(q, *args):
         def one_seed(seed):
-            return jax.jvp(residual_of_q, (q,), (seed,))[1]
+            return jax.jvp(lambda x: residual(x, *args), (q,), (seed,))[1]
         out = jax.vmap(one_seed)(coloring.seeds)
         return out.reshape(-1)[gather]
 

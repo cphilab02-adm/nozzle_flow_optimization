@@ -1,4 +1,4 @@
-"""Re-run the pipe inverse-design test (examples/03_inverse_design.py) and export every evaluation for the results page.
+"""Re-run the pipe inverse-design test (examples/05_pipe_inverse_design.py) and export every evaluation for the results page.
 
 Usage: python studies/export_page_pipe.py
 Writes page/pipe.json"""
@@ -12,7 +12,7 @@ import numpy as np
 from scipy.optimize import minimize
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-spec = importlib.util.spec_from_file_location("inv", os.path.join(ROOT, "examples", "03_inverse_design.py"))
+spec = importlib.util.spec_from_file_location("inv", os.path.join(ROOT, "examples", "05_pipe_inverse_design.py"))
 inv = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inv)
 from nozzle_opt.adjoint import adjoint_gradient

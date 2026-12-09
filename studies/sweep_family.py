@@ -3,7 +3,7 @@ reached by continuation from Case 10.
 
 Usage: python studies/sweep_family.py DATA_DIR
 Reads  case10_state.npy
-Writes family_sweep.json, family_sweep_cone_theta{30,40,50,60}_state.npy  (examples/05_nozzle_bo_gradient.py starts from the cone states)"""
+Writes family_sweep.json, family_sweep_cone_theta{30,40,50,60}_state.npy  (examples/07_nozzle_bo_gradient.py starts from the cone states)"""
 import sys, json, time, numpy as np, jax, jax.numpy as jnp
 jax.config.update("jax_enable_x64", True)
 from nozzle_opt.nozzle import *

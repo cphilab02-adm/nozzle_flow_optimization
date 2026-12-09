@@ -24,8 +24,8 @@ all three variables (optimize.Problem.value_and_grad). The optimizer runs in sho
 
 Run
 ---
-    python examples/04_nozzle_gradient.py                    # θ ≥ 20°, the paper's range (about 20 minutes)
-    python examples/04_nozzle_gradient.py --theta-min 5      # also allow shallower inlets
+    python examples/06_nozzle_gradient.py                    # θ ≥ 20°, the paper's range (about 20 minutes)
+    python examples/06_nozzle_gradient.py --theta-min 5      # also allow shallower inlets
 
 Output, with TAG = theta20 or theta5, in --data (default studies/results):
     family_gradient_TAG.json               one record per evaluation: design, Score, gradient, P(d_p), flow diagnostics

@@ -2,9 +2,6 @@
 
 Adjoint-based shape optimization of axisymmetric aerosol nozzles, written in JAX.
 
-The flow solver comes from [drryjoh/nozzle_flow_optimization](https://github.com/drryjoh/nozzle_flow_optimization).
-This repository adds the particle-focusing optimization of the paper's nozzle, its results, and an interactive results page.
-
 ## What this project is
 
 Virtual impactors use a converging nozzle to concentrate airborne particles. The shape of the nozzle's converging wall decides
@@ -33,11 +30,15 @@ It runs in float64 on Apple-silicon CPUs (M-series Macs), and optionally on NVID
 
 ### Current status
 - **Phase 0 (done):** differentiable structured axisymmetric mesh, with exact volumes and face areas.
-- **Phase 1 (core done):** compressible residual (low-Mach Roe + MUSCL + viscous terms), an exact coloured Jacobian, PTC-Newton, and the discrete adjoint.
-  The pipe at M ≈ 0.008 reproduces Hagen–Poiseuille with 2nd-order convergence, and its error stays essentially the same as M drops from 0.04 to 0.002.
-  Newton converges in about 5 iterations. The adjoint dΔp/dR matches finite differences to 5×10⁻¹⁰ and theory (−4Δp/R) to 2×10⁻⁴.
-  Developing-flow entrance length is within 2.1% of the Durst et al. correlation. See [presentation/](presentation/README.md) for figures.
-- **Particle-focusing optimization (done, this repository):** nozzle setup at the paper's conditions, differentiable particle tracker, the paper's Score as objective, gradient and Bayesian optimization over the paper's design family. See [Optimization problem](#optimization-problem) and [Results](#results).
+- **Phase 1 (done):** compressible residual (low-Mach Roe + MUSCL + viscous terms), an exact coloured Jacobian, PTC-Newton, and the discrete adjoint.
+  Hagen–Poiseuille is reproduced at 2nd order, independent of Mach; the adjoint matches finite differences to 5×10⁻¹⁰.
+- **Phase 2 (done):** compressible pipe (M 0.3 → 0.43) vs 1D Fanno-type theory. The gap falls to discretization level as M → 0 and grows as ≈0.5 M² from compressibility effects the 1D theory omits.
+- **Phase 3 (done):** the paper's Case 10 nozzle (straight cone) at its operating pressures (102 → 68 kPa), mesh-converged to 0.06%.
+  The nozzle adjoint (d p_in / d θ) matches FD to 1.6×10⁻¹⁰. **Finding:** the paper's stated 1.2 slm exceeds the choked mass flow of the throat at 102 kPa; see the presentation.
+- **Particle-focusing optimization (done):** nozzle setup at the paper's conditions, differentiable particle tracker, the paper's Score as objective, gradient and Bayesian optimization over the paper's design family. See [Optimization problem](#optimization-problem) and [Results](#results).
+- **Next:** Phase 4, B-spline wall parameterization and the first adjoint-driven wall optimization.
+
+See [presentation/](presentation/README.md) for figures from every push.
 
 ## Optimization problem
 
@@ -56,6 +57,8 @@ The page reports d_c as κ = (d_c − d_n) / (d_in − d_n): 0.5 is a straight c
 ## Results
 
 Scores on the fine mesh (240 × 40 cells).
+These results were computed before the Phases 2–3 solver changes; on the current solver Case 10 moves by about 0.01
+and the gradient-only optimum is unchanged (see [presentation/](presentation/2026-12-09_particle-focusing-optimization/README.md)).
 
 | Run | θ | L_in | κ | Score |
 |---|---|---|---|---|
@@ -85,10 +88,13 @@ Scores on the fine mesh (240 × 40 cells).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
-.venv/bin/python -m pytest -q            # full test suite (~40 s on an M5)
+.venv/bin/python -m pytest -q            # full test suite (~1 min on an M5)
 .venv/bin/python examples/00_mesh.py     # Case 10 mesh       -> examples/output/case10_mesh.png
 .venv/bin/python examples/01_pipe.py     # pipe + adjoint demo -> examples/output/pipe.png
 .venv/bin/python examples/02_pipe_fields.py  # CFD field plots -> examples/output/pipe_fields_*.png
+.venv/bin/python examples/03_pipe_fanno.py   # compressible pipe vs Fanno -> examples/output/pipe_fanno*.png
+.venv/bin/python examples/04_nozzle_case10.py # Case 10 nozzle (~4 min) -> examples/output/nozzle_case10_*.png
+.venv/bin/python examples/05_pipe_inverse_design.py # pipe wall recovered from its axis pressure -> examples/output/inverse_design.png
 ```
 
 ## Reproducing the optimization
@@ -97,17 +103,17 @@ The two optimizations of the paper's nozzle are single, commented example files:
 
 | File | What it does |
 |---|---|
-| [examples/04_nozzle_gradient.py](examples/04_nozzle_gradient.py) | Gradient-based optimization (L-BFGS-B with adjoint gradients) of the Score over (L_in, θ, curvature), starting from Case 10 |
-| [examples/05_nozzle_bo_gradient.py](examples/05_nozzle_bo_gradient.py) | Bayesian optimization over the whole design box, then gradient polishing from the three best designs |
+| [examples/06_nozzle_gradient.py](examples/06_nozzle_gradient.py) | Gradient-based optimization (L-BFGS-B with adjoint gradients) of the Score over (L_in, θ, curvature), starting from Case 10 |
+| [examples/07_nozzle_bo_gradient.py](examples/07_nozzle_bo_gradient.py) | Bayesian optimization over the whole design box, then gradient polishing from the three best designs |
 
 Install as in the Quickstart, then add scikit-learn for the Bayesian optimization, and run from the repository root:
 
 ```bash
 .venv/bin/pip install scikit-learn
-python examples/04_nozzle_gradient.py                    # gradient only, θ ≥ 20° (about 20 minutes)
-python examples/04_nozzle_gradient.py --theta-min 5      # gradient only, θ ≥ 5°
-python examples/05_nozzle_bo_gradient.py                 # BO then gradient, θ ≥ 20° (about 1 hour)
-python examples/05_nozzle_bo_gradient.py --theta-min 5 --n-init 12 --resume-from theta20   # widen that search to θ ≥ 5°
+python examples/06_nozzle_gradient.py                    # gradient only, θ ≥ 20° (about 20 minutes)
+python examples/06_nozzle_gradient.py --theta-min 5      # gradient only, θ ≥ 5°
+python examples/07_nozzle_bo_gradient.py                 # BO then gradient, θ ≥ 20° (about 1 hour)
+python examples/07_nozzle_bo_gradient.py --theta-min 5 --n-init 12 --resume-from theta20   # widen that search to θ ≥ 5°
 ```
 
 Each writes its results to `studies/results/` and a figure to `examples/output/`. The first run solves the Case 10
@@ -168,16 +174,16 @@ The page's data files are written by the `studies/export_page_*.py` scripts, and
 | [ROADMAP.md](ROADMAP.md) | Feasibility study, design decisions, phased plan |
 | [AGENTS.md](AGENTS.md) | Guidance for AI coding agents working in this repo |
 | [nozzle_opt/](nozzle_opt/) | Solver package: `geometry`, `mesh`, `gas`, `reconstruct`, `fluxes`, `boundary`, `residual`, `jacobian`, `solver`, `adjoint`, `objectives`, `cases` |
-| [tests/](tests/) | pytest suite: mesh identities, exact Jacobian, Poiseuille order of accuracy, Mach invariance, adjoint vs FD |
+| [tests/](tests/) | pytest suite: mesh identities, exact Jacobian, Poiseuille order of accuracy, Mach invariance, adjoint vs FD (pipe, nozzle, particle Score) |
 | [examples/](examples/) | Runnable demos that write figures to `examples/output/` |
 | [presentation/](presentation/README.md) | One summary folder per push, with figures; start here for progress |
 | [hogan_optimization.pdf](hogan_optimization.pdf) | Reference paper (open access, CC BY 4.0) |
 | [nozzle_opt/nozzle.py](nozzle_opt/nozzle.py) | Nozzle geometry and flow setup at the paper's conditions. Two wall parameterizations: the paper's circular arc through three points (`arc_wall`) and a free-form wall with eight shape values. |
 | [nozzle_opt/particles.py](nozzle_opt/particles.py) | Differentiable particle tracker and the Score: the paper's Eq. (1) with P = (2 r_f / d_in)² (`score_paper`), plus counting and smoothed variants. |
 | [nozzle_opt/optimize.py](nozzle_opt/optimize.py) | `Problem`: objective value and adjoint gradient for a design vector, with warm-started flow solves. `minimize_with_move_limits`: the L-BFGS-B loop both nozzle examples use. |
-| [examples/03_inverse_design.py](examples/03_inverse_design.py) | Pipe test: recover a wall shape from its axis pressure. |
-| [examples/04_nozzle_gradient.py](examples/04_nozzle_gradient.py) | The paper's nozzle: gradient-based optimization of the Score from Case 10. |
-| [examples/05_nozzle_bo_gradient.py](examples/05_nozzle_bo_gradient.py) | The paper's nozzle: Bayesian optimization, then gradient polishing. |
+| [examples/05_pipe_inverse_design.py](examples/05_pipe_inverse_design.py) | Pipe test: recover a wall shape from its axis pressure. |
+| [examples/06_nozzle_gradient.py](examples/06_nozzle_gradient.py) | The paper's nozzle: gradient-based optimization of the Score from Case 10. |
+| [examples/07_nozzle_bo_gradient.py](examples/07_nozzle_bo_gradient.py) | The paper's nozzle: Bayesian optimization, then gradient polishing. |
 | [studies/](studies/) | Supporting scripts: baseline, sweeps, fine-mesh checks, free-form run, page exports. |
 | [studies/results/](studies/results/) | Their outputs (JSON). |
 | [page/](page/) | Interactive results page. |

@@ -100,7 +100,7 @@ class Problem:
 
 
 # ---------------------------------------------------------------------------------------------------------
-# Helpers shared by the nozzle optimization examples (examples/04_nozzle_gradient.py, 05_nozzle_bo_gradient.py)
+# Helpers shared by the nozzle optimization examples (examples/06_nozzle_gradient.py, 07_nozzle_bo_gradient.py)
 # ---------------------------------------------------------------------------------------------------------
 
 ARC_SCALE = np.array([1.0, L_REF, THETA_REF])       # x = y * ARC_SCALE for the paper's family, y = [β, L_in / 5 mm, θ / 20°]

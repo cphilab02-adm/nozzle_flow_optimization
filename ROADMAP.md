@@ -9,6 +9,11 @@ Newton (pseudo-transient continuation), and gradients come from a discrete adjoi
 an incompressible artificial-compressibility code first, with compressibility added later. We dropped that
 because the paper's flow is near-sonic, and the incompressible code would have been thrown away.
 
+**Status (2026-12-04):** Phases 0–3 are done; see [presentation/](presentation/README.md). Finding from Phase 3: the paper's
+stated inlet mass flow (1.2 slm) and inlet pressure (≈102 kPa) cannot both hold, because 1.2 slm exceeds the throat's choked
+mass flow at 102 kPa. Until the authors clarify, we run at the paper's *pressures* (102 → 68 kPa, ≈0.84 slm in our model).
+The numbering below changed slightly in practice: "Phase 2" = compressible pipe vs Fanno, "Phase 3" = Case 10 nozzle.
+
 ---
 
 ## 0. Short answers

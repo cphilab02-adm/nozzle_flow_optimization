@@ -1,21 +1,21 @@
 """Bayesian optimization followed by gradient-based polishing, for the virtual-impactor nozzle of Li et al. (2025).
 
-Same problem as 04_nozzle_gradient.py (maximize the paper's Score over the paper's three-parameter family
+Same problem as 06_nozzle_gradient.py (maximize the paper's Score over the paper's three-parameter family
 [β, L_in, θ]; see that file for the definition). The difference is the search strategy:
 
 1. Global search (Bayesian optimization). A Gaussian-process model of Score(y) is fitted to all designs evaluated so
    far, and the next design is the one with the largest expected improvement. This uses Scores only, no gradients,
    and covers the whole box, which a gradient search started at Case 10 does not.
 2. Local polish (gradient). L-BFGS-B with adjoint gradients from the three best BO designs that are well separated
-   from each other, exactly as in 04_nozzle_gradient.py.
+   from each other, exactly as in 06_nozzle_gradient.py.
 
 A design far from any solved one cannot be reached by one warm-started flow solve, so every new design is reached by
 walking the flow solution there in small steps from the nearest design already solved (`reach` below).
 
 Run
 ---
-    python examples/05_nozzle_bo_gradient.py                                  # θ ≥ 20°, the paper's range (about 1 hour)
-    python examples/05_nozzle_bo_gradient.py --theta-min 5 --n-init 12 --resume-from theta20
+    python examples/07_nozzle_bo_gradient.py                                  # θ ≥ 20°, the paper's range (about 1 hour)
+    python examples/07_nozzle_bo_gradient.py --theta-min 5 --n-init 12 --resume-from theta20
                                                # widen the box to θ ≥ 5°, starting from the θ ≥ 20° search above
 Needs scikit-learn in addition to the package's dependencies.
 
